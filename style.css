@@ -33,7 +33,7 @@ button { font-family: inherit; }
 #app { position: relative; z-index: 1; }
 
 /* Βασική οθόνη */
-.screen { max-width: 480px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 24px; min-height: 100dvh; }
+.screen { max-width: 480px; margin: 0 auto; padding: 28px 20px 96px; display: flex; flex-direction: column; gap: 24px; min-height: 100dvh; }
 .brand { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding-top: 12px; }
 .brand h1 { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 32px; line-height: 1.15; }
 .brand p { margin: 0; color: var(--muted); }
@@ -124,6 +124,20 @@ form { display: flex; flex-direction: column; gap: 14px; }
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--cream); color: var(--bg); padding: 12px 18px; border-radius: 12px; font-size: 15px; max-width: min(90vw, 440px); z-index: 60; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); text-align: center; }
 .overlay { position: fixed; inset: 0; background: rgba(5, 15, 11, 0.8); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
 .dialog { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; max-width: 380px; width: 100%; display: flex; flex-direction: column; gap: 18px; }
+
+/* Βοήθεια (?) */
+.help-fab { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 45; width: 52px; height: 52px; border-radius: 50%; border: 1.5px solid var(--gold); background: var(--card); color: var(--gold-l); font: 600 24px var(--serif); cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); display: inline-flex; align-items: center; justify-content: center; }
+.help-fab:hover { background: var(--gold); color: var(--bg); }
+.help-panel { background: var(--bg); border: 1px solid var(--line); border-radius: 18px; width: 100%; max-width: 560px; max-height: 86dvh; overflow-y: auto; padding: 0 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.help-head { position: sticky; top: 0; background: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 0 8px; z-index: 1; }
+.help-head h2 { font-size: 24px; }
+.help-intro { line-height: 1.5; }
+.help-item { background: var(--card); border: 1px solid rgba(207, 198, 178, 0.18); border-radius: 12px; }
+.help-item summary { cursor: pointer; padding: 12px 16px; min-height: 48px; font: 500 17px var(--serif); color: var(--gold-l); list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.help-item summary::-webkit-details-marker { display: none; }
+.help-item summary::after { content: '+'; font: 400 22px var(--sans); color: var(--gold); }
+.help-item[open] summary::after { content: '−'; }
+.help-item ul { margin: 0; padding: 0 16px 16px 34px; display: flex; flex-direction: column; gap: 8px; line-height: 1.5; font-size: 16px; }
 
 /* Προβολή */
 .present { min-height: 100dvh; display: flex; flex-direction: column; padding: 14px 20px calc(20px + env(safe-area-inset-bottom)); gap: 16px; background: var(--bg-deep); position: relative; z-index: 1; }
