@@ -39,6 +39,7 @@ const ICONS = {
   muted: '<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5h3.5L11 4.5v13l-4.5-4H3z"/><path d="M15 8l5 6M20 8l-5 6"/></svg>',
   sound: '<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5h3.5L11 4.5v13l-4.5-4H3z"/><path d="M14.5 8a4 4 0 010 6M17 5.5a7.5 7.5 0 010 11"/></svg>',
   close: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>',
+  play: '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg>',
   x: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg>',
 };
 const icon = (name) => el('span', { class: 'icon', html: ICONS[name] });
@@ -187,6 +188,7 @@ const HELP = [
     'Ο host ξεκινάει την προβολή και αλλάζει τις φωτογραφίες. Όλοι βλέπετε την ίδια φωτογραφία την ίδια στιγμή, με τυχαία σειρά, μαζί με το όνομα και τον τίτλο.',
     'Η οθόνη δεν σβήνει μόνη της όσο βλέπεις την προβολή.',
     'Αν κλειδώσει το κινητό, ξεκλείδωσέ το και θα συνδεθεί ξανά αυτόματα στη φωτογραφία που βλέπουν όλοι.',
+    'Αν σε κάποιο βίντεο δεις το κουμπί «Πάτα για να παίξει», πάτα το.',
   ]],
   ['8. Ο ήχος', [
     'Συνήθως ο ήχος των βίντεο ακούγεται μόνο από τη συσκευή του host (π.χ. την τηλεόραση), για να μην ακούγεται σαν ηχώ από όλα τα κινητά.',
@@ -830,11 +832,39 @@ async function viewPresent(roomId) {
   const caption = el('div', { class: 'caption' });
   const controls = el('div', { class: 'controls' });
   const preloadBox = el('div', { hidden: true, 'aria-hidden': 'true' });
-  const soundTap = el('button', { class: 'btn sound-tap', type: 'button', hidden: true }, icon('sound'), 'Πάτα για ήχο');
+  let tapMode = null;
+  const soundTap = el('button', { class: 'btn sound-tap', type: 'button', hidden: true });
+  const showTap = (mode) => {
+    tapMode = mode;
+    soundTap.replaceChildren(icon(mode === 'sound' ? 'sound' : 'play'), mode === 'sound' ? 'Πάτα για ήχο' : 'Πάτα για να παίξει');
+    soundTap.hidden = false;
+  };
+  const hideTap = () => { tapMode = null; soundTap.hidden = true; };
   soundTap.addEventListener('click', () => {
-    if (currentVideo) { currentVideo.muted = false; currentVideo.play().catch(() => {}); }
-    soundTap.hidden = true;
+    const v = currentVideo;
+    if (v) {
+      v.muted = tapMode === 'sound' ? false : shouldMute();
+      v.play().catch(() => {});
+    }
+    hideTap();
   });
+
+  /* Ένα σταθερό βίντεο για όλη την προβολή. Το «ξεκλειδώνει» το πάτημα «Μπες στην προβολή»,
+     ώστε τα κινητά (ειδικά τα iPhone) να το αφήνουν να παίζει αυτόματα. */
+  let currentFrame = null;
+  const liveVideo = el('video', { playsinline: true, 'webkit-playsinline': true, muted: true, preload: 'auto', disablepictureinpicture: true, controlslist: 'nodownload noplaybackrate noremoteplayback', draggable: 'false' });
+  liveVideo.muted = true;
+  liveVideo.addEventListener('error', () => {
+    if (!liveVideo.getAttribute('src') || currentVideo !== liveVideo || !currentFrame) return;
+    currentFrame.replaceChildren(el('div', { class: 'media-error' }, 'Αυτό το βίντεο δεν παίζει σε αυτή τη συσκευή.'));
+    currentVideo = null;
+    hideTap();
+  });
+  const stopVideo = () => {
+    try { liveVideo.pause(); } catch {}
+    currentVideo = null;
+    hideTap();
+  };
 
   const setLive = (on) => {
     liveBadge.className = on ? 'live' : 'live off';
@@ -917,13 +947,30 @@ async function viewPresent(roomId) {
     const v = currentVideo;
     if (!v) return;
     v.muted = shouldMute();
-    try {
-      await v.play();
-      soundTap.hidden = true;
-    } catch {
+    try { await v.play(); if (currentVideo === v) hideTap(); return; } catch {}
+    if (currentVideo !== v) return;
+    if (!v.muted) {
       v.muted = true;
-      try { await v.play(); } catch {}
-      if (!shouldMute()) soundTap.hidden = false;
+      try { await v.play(); if (currentVideo === v) showTap('sound'); return; } catch {}
+      if (currentVideo !== v) return;
+    }
+    showTap('play');
+  }
+
+  function applyMute() {
+    const v = currentVideo;
+    if (!v) return;
+    if (shouldMute()) {
+      v.muted = true;
+      if (tapMode === 'sound') hideTap();
+      return;
+    }
+    if (!v.muted || tapMode) return;
+    v.muted = false;
+    if (v.paused && !v.ended) {
+      v.muted = true;
+      v.play().catch(() => {});
+      showTap('sound');
     }
   }
 
@@ -935,19 +982,15 @@ async function viewPresent(roomId) {
   }
 
   function showItem(item) {
-    currentVideo = null;
-    soundTap.hidden = true;
+    stopVideo();
     const frame = el('div', { class: 'frame' });
+    currentFrame = frame;
     if (item.kind === 'video') {
-      const v = el('video', { playsinline: true, preload: 'auto', disablepictureinpicture: true, controlslist: 'nodownload noplaybackrate noremoteplayback', draggable: 'false' });
-      v.controls = isHost;
-      v.src = item.url;
-      v.addEventListener('error', () => {
-        frame.replaceChildren(el('div', { class: 'media-error' }, 'Αυτό το βίντεο δεν παίζει σε αυτή τη συσκευή.'));
-        if (currentVideo === v) currentVideo = null;
-      });
-      frame.append(v);
-      currentVideo = v;
+      liveVideo.controls = isHost;
+      liveVideo.src = item.url;
+      try { liveVideo.load(); } catch {}
+      frame.append(liveVideo);
+      currentVideo = liveVideo;
     } else {
       frame.append(mediaEl(item));
     }
@@ -962,12 +1005,12 @@ async function viewPresent(roomId) {
     drawControls(s);
     const key = !s.started ? 'waiting' : s.atEnd ? 'end' : `i${s.index}`;
     if (key === shownKey) {
-      if (currentVideo) currentVideo.muted = shouldMute();
+      applyMute();
       return;
     }
     shownKey = key;
     if (!s.started) {
-      currentVideo = null;
+      stopVideo();
       stage.replaceChildren(el('div', { class: 'waiting' },
         el('p', { class: 'serif big' }, 'Ετοιμαζόμαστε…'),
         el('p', { class: 'muted' }, isHost ? 'Πάτα «Έναρξη προβολής» όταν είστε όλοι έτοιμοι.' : 'Η προβολή θα ξεκινήσει μόλις πατήσει ο host.')));
@@ -976,7 +1019,7 @@ async function viewPresent(roomId) {
       return;
     }
     if (s.atEnd) {
-      currentVideo = null;
+      stopVideo();
       stage.replaceChildren(el('div', { class: 'waiting' },
         icon('star'),
         el('p', { class: 'serif big' }, 'Τέλος της προβολής'),
@@ -1014,11 +1057,13 @@ async function viewPresent(roomId) {
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('visibilitychange', onVisible);
     try { if (wakeLock) wakeLock.release(); } catch {}
+    try { liveVideo.pause(); liveVideo.removeAttribute('src'); liveVideo.load(); } catch {}
   };
 
   const enter = el('button', { class: 'btn', type: 'button' }, 'Μπες στην προβολή');
   enter.addEventListener('click', () => {
     try { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx) new Ctx().resume(); } catch {}
+    try { liveVideo.load(); const p = liveVideo.play(); if (p && p.catch) p.catch(() => {}); } catch {}
     lockScreen();
     app.replaceChildren(el('main', { class: 'present' },
       el('header', { class: 'present-top' },
