@@ -188,20 +188,18 @@ const HELP = [
     'Ο host ξεκινάει την προβολή και αλλάζει τις φωτογραφίες. Όλοι βλέπετε την ίδια φωτογραφία την ίδια στιγμή, με τυχαία σειρά, μαζί με το όνομα και τον τίτλο.',
     'Η οθόνη δεν σβήνει μόνη της όσο βλέπεις την προβολή.',
     'Αν κλειδώσει το κινητό, ξεκλείδωσέ το και θα συνδεθεί ξανά αυτόματα στη φωτογραφία που βλέπουν όλοι.',
-    'Αν σε κάποιο βίντεο δεις το κουμπί «Πάτα για να παίξει», πάτα το.',
+    'Τα βίντεο παίζουν μόνο στην τηλεόραση. Όταν έρθει η σειρά ενός βίντεο, στο κινητό σου θα δεις «Κοιτάξτε την τηλεόραση!».',
   ]],
-  ['8. Ο ήχος', [
-    'Συνήθως ο ήχος των βίντεο ακούγεται μόνο από τη συσκευή του host (π.χ. την τηλεόραση), για να μην ακούγεται σαν ηχώ από όλα τα κινητά.',
-    'Με το κουμπί του ηχείου κάνεις σίγαση στη δική σου συσκευή.',
-    'Αν δεις το κουμπί «Πάτα για ήχο», πάτα το για να ακούσεις το βίντεο.',
+  ['8. Βίντεο και ήχος', [
+    'Τα βίντεο, μαζί με τον ήχο τους, παίζουν μόνο στη συσκευή του host που είναι συνδεδεμένη στην τηλεόραση. Έτσι τα βλέπουν όλοι μαζί, χωρίς καθυστερήσεις και χωρίς ηχώ από τα κινητά.',
+    'Αν στην τηλεόραση εμφανιστεί «Πάτα για ήχο» ή «Πάτα για να παίξει», ο host το πατάει μία φορά.',
   ]],
   ['9. Για τον host', [
     'Νέο δωμάτιο: στην αρχική πάτα «Νέο δωμάτιο», δώσε όνομα και διάλεξε την ημέρα της προβολής.',
     'Πρόσκληση: μέσα στο δωμάτιο πάτα τον κωδικό πάνω δεξιά, για να στείλεις το λινκ στην παρέα.',
     'Με τη «Διαχείριση συμμετεχόντων» αφαιρείς κάποιον. Σβήνονται και τα αρχεία του και δεν μπορεί να ξαναμπεί.',
     'Στην προβολή αλλάζεις φωτογραφία με τα κουμπιά «Επόμενη» και «Προηγούμενη», ή με τα βελάκια του πληκτρολογίου.',
-    'Ο διακόπτης «Ήχος μόνο σε αυτή τη συσκευή» ορίζει αν ακούγεται ήχος και στα κινητά των άλλων.',
-    'Αν συνδέσεις το laptop στην τηλεόραση, κάνε την προβολή από εκεί.',
+    'Άνοιξε την προβολή από το laptop που είναι συνδεδεμένο στην τηλεόραση: εκεί παίζουν τα βίντεο, με ήχο. Τα κουμπιά του βίντεο (παύση, ξανά από την αρχή, μετακίνηση) τα έχεις μόνο εσύ.',
     'Η «Διαγραφή δωματίου» σβήνει οριστικά όλες τις φωτογραφίες και τα βίντεο.',
   ]],
   ['10. Γκαλερί', [
@@ -211,7 +209,7 @@ const HELP = [
   ['11. Κάτι δεν δουλεύει;', [
     'Δεν ήρθε το email; Κοίτα στα Ανεπιθύμητα (Spam), περίμενε ένα λεπτό και πάτα «Δεν ήρθε; Στείλε ξανά».',
     'Κόλλησε το ανέβασμα; Έλεγξε τη σύνδεσή σου στο internet και δοκίμασε ξανά.',
-    'Ένα βίντεο δεν παίζει σε κάποια παλιά συσκευή; Θα δεις σχετικό μήνυμα και η προβολή θα συνεχίσει κανονικά.',
+    'Ένα βίντεο δεν παίζει στη συσκευή του host; Θα εμφανιστεί σχετικό μήνυμα. Πάτα «Επόμενη» για να συνεχίσει η προβολή.',
     'Για οτιδήποτε άλλο, ρώτα τον host του δωματίου σου.',
   ]],
 ];
@@ -821,10 +819,20 @@ async function viewPresent(roomId) {
   let pingTimer = null;
   let retryTimer = null;
   let wakeLock = null;
-  let userMuted = false;
   let last = null;
   let shownKey = null;
   let currentVideo = null;
+  let currentFrame = null;
+  let lastTotal = -1;
+
+  /* Κρατάμε το λινκ που πήραμε για κάθε αρχείο, ώστε ό,τι φορτώθηκε από πριν να μη φορτώνεται ξανά */
+  const urlCache = new Map();
+  const cachedUrl = (index, url) => {
+    const c = urlCache.get(index);
+    if (c && Date.now() - c.at < 10 * 60e3) return c.url;
+    urlCache.set(index, { url, at: Date.now() });
+    return url;
+  };
 
   const liveBadge = el('span', { class: 'live off' }, el('span', { class: 'dot' }), 'ΣΥΝΔΕΣΗ…');
   const counter = el('span', { class: 'small muted' });
@@ -832,6 +840,8 @@ async function viewPresent(roomId) {
   const caption = el('div', { class: 'caption' });
   const controls = el('div', { class: 'controls' });
   const preloadBox = el('div', { hidden: true, 'aria-hidden': 'true' });
+
+  /* Κουμπί πάνω στο βίντεο (μόνο στον host), αν ο browser δεν το αφήσει να παίξει μόνο του */
   let tapMode = null;
   const soundTap = el('button', { class: 'btn sound-tap', type: 'button', hidden: true });
   const showTap = (mode) => {
@@ -842,21 +852,17 @@ async function viewPresent(roomId) {
   const hideTap = () => { tapMode = null; soundTap.hidden = true; };
   soundTap.addEventListener('click', () => {
     const v = currentVideo;
-    if (v) {
-      v.muted = tapMode === 'sound' ? false : shouldMute();
-      v.play().catch(() => {});
-    }
     hideTap();
+    if (!v) return;
+    v.muted = false;
+    v.play().catch(() => {});
   });
 
-  /* Ένα σταθερό βίντεο για όλη την προβολή. Το «ξεκλειδώνει» το πάτημα «Μπες στην προβολή»,
-     ώστε τα κινητά (ειδικά τα iPhone) να το αφήνουν να παίζει αυτόματα. */
-  let currentFrame = null;
-  const liveVideo = el('video', { playsinline: true, 'webkit-playsinline': true, muted: true, preload: 'auto', disablepictureinpicture: true, controlslist: 'nodownload noplaybackrate noremoteplayback', draggable: 'false' });
-  liveVideo.muted = true;
+  /* Το βίντεο παίζει μόνο στη συσκευή του host (την τηλεόραση) */
+  const liveVideo = el('video', { playsinline: true, 'webkit-playsinline': true, preload: 'auto', disablepictureinpicture: true, controlslist: 'nodownload noplaybackrate noremoteplayback', draggable: 'false' });
   liveVideo.addEventListener('error', () => {
     if (!liveVideo.getAttribute('src') || currentVideo !== liveVideo || !currentFrame) return;
-    currentFrame.replaceChildren(el('div', { class: 'media-error' }, 'Αυτό το βίντεο δεν παίζει σε αυτή τη συσκευή.'));
+    currentFrame.replaceChildren(el('div', { class: 'media-error' }, 'Αυτό το βίντεο δεν παίζει σε αυτή τη συσκευή. Πάτα «Επόμενη» για να συνεχίσεις.'));
     currentVideo = null;
     hideTap();
   });
@@ -866,11 +872,21 @@ async function viewPresent(roomId) {
     hideTap();
   };
 
+  async function playVideo() {
+    const v = currentVideo;
+    if (!v) return;
+    v.muted = false;
+    try { await v.play(); if (currentVideo === v) hideTap(); return; } catch {}
+    if (currentVideo !== v) return;
+    v.muted = true;
+    try { await v.play(); if (currentVideo === v) showTap('sound'); return; } catch {}
+    if (currentVideo === v) showTap('play');
+  }
+
   const setLive = (on) => {
     liveBadge.className = on ? 'live' : 'live off';
     liveBadge.lastChild.textContent = on ? 'ΖΩΝΤΑΝΑ' : 'ΣΥΝΔΕΣΗ…';
   };
-  const shouldMute = () => userMuted || (!!last && last.soundHostOnly && !isHost);
 
   async function lockScreen() {
     try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {}
@@ -922,92 +938,54 @@ async function viewPresent(roomId) {
         next.addEventListener('click', () => withBusy(next, () => control('next')));
         kids.push(el('div', { class: 'row' }, prev, next));
       }
-      const sw = el('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(s.soundHostOnly) },
-        el('span', {}, 'Ήχος μόνο σε αυτή τη συσκευή'), el('span', { class: 'track' }));
-      sw.addEventListener('click', () => control('sound', !s.soundHostOnly));
-      kids.push(sw);
-      kids.push(el('span', { class: 'small muted' }, `${s.devices} ${s.devices === 1 ? 'συσκευή συνδεδεμένη' : 'συσκευές συνδεδεμένες'} · Βελάκια πληκτρολογίου: αλλαγή`));
+      kids.push(el('span', { class: 'small muted' }, `${s.devices} ${s.devices === 1 ? 'συσκευή συνδεδεμένη' : 'συσκευές συνδεδεμένες'} · Τα βίντεο παίζουν μόνο εδώ · Βελάκια πληκτρολογίου: αλλαγή`));
       controls.replaceChildren(...kids);
     } else {
-      const muteBtn = el('button', { class: 'round-btn', type: 'button', 'aria-label': userMuted ? 'Άνοιγμα ήχου σε αυτή τη συσκευή' : 'Σίγαση σε αυτή τη συσκευή' }, icon(userMuted ? 'muted' : 'sound'));
-      muteBtn.addEventListener('click', () => {
-        userMuted = !userMuted;
-        if (currentVideo) {
-          currentVideo.muted = shouldMute();
-          if (!currentVideo.muted) currentVideo.play().catch(() => {});
-        }
-        drawControls(last);
-      });
-      const info = s.soundHostOnly ? 'Ο host αλλάζει τις φωτογραφίες. Ήχος μόνο στη συσκευή του host.' : 'Ο host αλλάζει τις φωτογραφίες.';
-      controls.replaceChildren(el('div', { class: 'row', style: 'justify-content:space-between' }, el('span', { class: 'small muted', style: 'flex:1' }, info), muteBtn));
+      controls.replaceChildren(el('span', { class: 'small muted' }, 'Ο host αλλάζει τις φωτογραφίες. Τα βίντεο παίζουν στην τηλεόραση.'));
     }
   }
 
-  async function playVideo() {
-    const v = currentVideo;
-    if (!v) return;
-    v.muted = shouldMute();
-    try { await v.play(); if (currentVideo === v) hideTap(); return; } catch {}
-    if (currentVideo !== v) return;
-    if (!v.muted) {
-      v.muted = true;
-      try { await v.play(); if (currentVideo === v) showTap('sound'); return; } catch {}
-      if (currentVideo !== v) return;
-    }
-    showTap('play');
-  }
-
-  function applyMute() {
-    const v = currentVideo;
-    if (!v) return;
-    if (shouldMute()) {
-      v.muted = true;
-      if (tapMode === 'sound') hideTap();
-      return;
-    }
-    if (!v.muted || tapMode) return;
-    v.muted = false;
-    if (v.paused && !v.ended) {
-      v.muted = true;
-      v.play().catch(() => {});
-      showTap('sound');
-    }
-  }
-
-  function preload(next) {
+  function preload(next, index) {
     preloadBox.replaceChildren();
     if (!next) return;
-    if (next.kind === 'photo') { const i = new Image(); i.src = next.url; }
-    else { const v = document.createElement('video'); v.preload = 'auto'; v.muted = true; v.src = next.url; preloadBox.append(v); }
+    const url = cachedUrl(index, next.url);
+    if (next.kind === 'photo') { const i = new Image(); i.src = url; }
+    else if (isHost) { const v = document.createElement('video'); v.preload = 'auto'; v.muted = true; v.src = url; preloadBox.append(v); }
   }
 
-  function showItem(item) {
+  function showItem(item, url) {
     stopVideo();
+    caption.replaceChildren(el('div', { class: 'cap-name' }, item.name), item.title ? el('div', { class: 'cap-title' }, item.title) : null);
+    if (item.kind === 'video' && !isHost) {
+      currentFrame = null;
+      stage.replaceChildren(el('div', { class: 'waiting' },
+        el('span', { class: 'icon', html: '<svg width="72" height="60" viewBox="0 0 72 60" fill="none" stroke="#C9A24A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="64" height="40" rx="4"/><path d="M24 54h24M36 46v8"/><path d="M31 18l12 8-12 8z" fill="#C9A24A"/></svg>' }),
+        el('p', { class: 'serif big' }, 'Κοιτάξτε την τηλεόραση!'),
+        el('p', { class: 'muted' }, 'Τώρα παίζει ένα βίντεο.')));
+      return;
+    }
     const frame = el('div', { class: 'frame' });
     currentFrame = frame;
     if (item.kind === 'video') {
-      liveVideo.controls = isHost;
-      liveVideo.src = item.url;
+      liveVideo.controls = true;
+      liveVideo.src = url;
       try { liveVideo.load(); } catch {}
       frame.append(liveVideo);
       currentVideo = liveVideo;
     } else {
-      frame.append(mediaEl(item));
+      frame.append(mediaEl({ ...item, url }));
     }
     stage.replaceChildren(frame, soundTap);
-    caption.replaceChildren(el('div', { class: 'cap-name' }, item.name), item.title ? el('div', { class: 'cap-title' }, item.title) : null);
     if (currentVideo) playVideo();
   }
 
   function draw(s) {
     last = s;
+    if (s.total !== lastTotal) { urlCache.clear(); lastTotal = s.total; }
     counter.textContent = s.started && s.total ? `${Math.min(s.index + 1, s.total)} / ${s.total}` : '';
     drawControls(s);
     const key = !s.started ? 'waiting' : s.atEnd ? 'end' : `i${s.index}`;
-    if (key === shownKey) {
-      applyMute();
-      return;
-    }
+    if (key === shownKey) return;
     shownKey = key;
     if (!s.started) {
       stopVideo();
@@ -1029,8 +1007,8 @@ async function viewPresent(roomId) {
       preloadBox.replaceChildren();
       return;
     }
-    if (s.item) showItem(s.item);
-    preload(s.next);
+    if (s.item) showItem(s.item, cachedUrl(s.index, s.item.url));
+    preload(s.next, s.index + 1);
   }
 
   const onKey = (e) => {
@@ -1062,8 +1040,10 @@ async function viewPresent(roomId) {
 
   const enter = el('button', { class: 'btn', type: 'button' }, 'Μπες στην προβολή');
   enter.addEventListener('click', () => {
-    try { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx) new Ctx().resume(); } catch {}
-    try { liveVideo.load(); const p = liveVideo.play(); if (p && p.catch) p.catch(() => {}); } catch {}
+    if (isHost) {
+      try { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx) new Ctx().resume(); } catch {}
+      try { liveVideo.load(); const p = liveVideo.play(); if (p && p.catch) p.catch(() => {}); } catch {}
+    }
     lockScreen();
     app.replaceChildren(el('main', { class: 'present' },
       el('header', { class: 'present-top' },
@@ -1082,8 +1062,8 @@ async function viewPresent(roomId) {
     icon('star'),
     el('h1', {}, room.name),
     el('p', { class: 'muted' }, isHost
-      ? 'Είσαι ο host: εσύ ξεκινάς την προβολή και αλλάζεις τις φωτογραφίες. Σύνδεσε αυτή τη συσκευή στην τηλεόραση αν θέλεις.'
-      : 'Θα βλέπεις τις φωτογραφίες ζωντανά, μαζί με όλους. Τις αλλάζει ο host.'),
+      ? 'Είσαι ο host: εσύ ξεκινάς την προβολή και αλλάζεις τις φωτογραφίες. Άνοιξε την προβολή από τη συσκευή που είναι συνδεδεμένη στην τηλεόραση, γιατί εκεί θα παίζουν τα βίντεο, με ήχο.'
+      : 'Θα βλέπεις τις φωτογραφίες ζωντανά, μαζί με όλους. Τα βίντεο θα παίζουν στην τηλεόραση.'),
     enter,
     el('a', { href: `#/room/${roomId}`, class: 'small' }, 'Πίσω στο δωμάτιο')));
 }
